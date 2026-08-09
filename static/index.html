@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Sales Inbox Task Router — Ops Console</title>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f8fafc; margin: 0; padding: 24px; color: #1e293b; }
+        .container { max-width: 1100px; margin: 0 auto; }
+        h1 { margin-bottom: 8px; font-size: 24px; }
+        .card { background: white; border-radius: 8px; border: 1px solid #e2e8f0; padding: 20px; margin-bottom: 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+        textarea { width: 100%; height: 160px; font-family: monospace; font-size: 13px; border: 1px solid #cbd5e1; border-radius: 6px; padding: 12px; box-sizing: border-box; }
+        .btn-group { display: flex; gap: 10px; margin-top: 10px; }
+        button { background: #2563eb; color: white; border: none; padding: 10px 18px; border-radius: 6px; font-weight: 500; cursor: pointer; }
+        button.secondary { background: #64748b; }
+        button:hover { opacity: 0.9; }
+        table { width: 100%; border-collapse: collapse; font-size: 14px; margin-top: 12px; }
+        th, td { border: 1px solid #e2e8f0; padding: 10px; text-align: left; }
+        th { background: #f1f5f9; font-weight: 600; }
+        .chat-box { height: 200px; overflow-y: auto; border: 1px solid #e2e8f0; border-radius: 6px; padding: 12px; background: #fafafa; margin-bottom: 10px; }
+        .chat-msg { margin-bottom: 12px; }
+        .chat-msg.user { font-weight: 600; color: #1d4ed8; }
+        .chat-msg.bot { color: #0f172a; }
+        pre { background: #f1f5f9; padding: 8px; border-radius: 4px; font-size: 12px; overflow-x: auto; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Sales Inbox Router — Operations Console</h1>
+        <p style="color: #64748b; margin-top: 0;">Paste inbox emails to route, verify tables, and ask grounded questions.</p>
+
+        <!-- Input Section -->
+        <div class="card">
+            <h3>1. Paste Emails JSON</h3>
+            <textarea id="emailInput" placeholder="Paste array of emails JSON here..."></textarea>
+            <div class="btn-group">
+                <button onclick="processIngest()">Parse & Ingest</button>
+                <button class="secondary" onclick="generateSamples()">Generate Sample Emails</button>
+            </div>
+        </div>
+
+        <!-- Render Table -->
+        <div class="card">
+            <h3>2. Email Batch Preview</h3>
+            <div id="tableContainer"><i>No emails loaded yet.</i></div>
+        </div>
+
+        <!-- Chat Section -->
+        <div class="card">
+            <h3>3. Ops Inbox Query Assistant</h3>
+            <div class="chat-box" id="chatBox"></div>
+            <div style="display: flex; gap: 8px;">
+                <input type="text" id="chatInput" style="flex: 1; padding: 10px; border: 1px solid #cbd5e1; border-radius: 6px;" placeholder="Ask a question (e.g. How many marketing vs RFP emails?)..." onkeydown="if(event.key==='Enter') sendChat()">
+                <button onclick="sendChat()">Ask</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API_BASE = window.location.origin;
+
+        async function processIngest() {
+            const raw = document.getElementById("emailInput").value;
+            if(!raw) return alert("Please paste JSON emails first.");
+            
+            try {
+                const emails = JSON.parse(raw);
+                renderTable(emails);
+                
+                const res = await fetch(`${API_BASE}/ingest`, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ candidate_id: "your.email@example.com", emails: emails })
+                });
+                const data = await res.json();
+                alert(`Ingest complete!\nProcessed: ${data.processed}\nCreated: ${data.tasks_created}\nUpdated: ${data.tasks_updated}\nSkipped: ${data.skipped}`);
+            } catch(e) {
+                alert("Invalid JSON or server error: " + e.message);
+            }
+        }
+
+        function renderTable(emails) {
+            let html = `<table><thead><tr><th>From</th><th>Email</th><th>Subject</th><th>Received At</th><th>Thread ID</th></tr></thead><tbody>`;
+            emails.forEach(e => {
+                html += `<tr><td>${e.from_name || '-'}</td><td>${e.from_email}</td><td>${e.subject}</td><td>${e.received_at}</td><td>${e.thread_id}</td></tr>`;
+            });
+            html += `</tbody></table>`;
+            document.getElementById("tableContainer").innerHTML = html;
+        }
+
+        function generateSamples() {
+            const samples = [
+                {
+                    "email_id": "em_00101",
+                    "thread_id": "th_0010",
+                    "message_index": 0,
+                    "from_name": "Suresh Kulkarni",
+                    "from_email": "s.kulkarni@meridiansteel.co.in",
+                    "subject": "RFP - Enterprise Document Management System",
+                    "body": "Meridian Steel invites proposals for enterprise DMS. Budget Rs 25 lakhs. Submission deadline 12th Aug 2026.",
+                    "received_at": "2026-08-01T09:14:22+05:30"
+                },
+                {
+                    "email_id": "em_00102",
+                    "thread_id": "th_0011",
+                    "message_index": 0,
+                    "from_name": "Ankit Bose",
+                    "from_email": "ankit@railyard.in",
+                    "subject": "Quick demo request",
+                    "body": "Hi, we are a 30 person startup in Pune, can we get a demo next week? Nothing urgent.",
+                    "received_at": "2026-08-01T11:00:00+05:30"
+                }
+            ];
+            document.getElementById("emailInput").value = JSON.stringify(samples, null, 2);
+            renderTable(samples);
+        }
+
+        async function sendChat() {
+            const input = document.getElementById("chatInput");
+            const q = input.value.trim();
+            if(!q) return;
+
+            const chatBox = document.getElementById("chatBox");
+            chatBox.innerHTML += `<div class="chat-msg user">Exec: ${q}</div>`;
+            input.value = "";
+
+            try {
+                const res = await fetch(`${API_BASE}/api/chat`, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ candidate_id: "your.email@example.com", query: q })
+                });
+                const data = await res.json();
+                chatBox.innerHTML += `<div class="chat-msg bot"><b>System:</b> ${data.answer}<pre>${JSON.stringify(data.supporting_data, null, 2)}</pre></div>`;
+                chatBox.scrollTop = chatBox.scrollHeight;
+            } catch(e) {
+                chatBox.innerHTML += `<div class="chat-msg bot" style="color:red;">Error connecting to chat API.</div>`;
+            }
+        }
+    </script>
+</body>
+</html>
